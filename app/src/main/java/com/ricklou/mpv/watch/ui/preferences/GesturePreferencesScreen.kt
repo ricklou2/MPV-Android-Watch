@@ -1,0 +1,548 @@
+package com.ricklou.mpv.watch.ui.preferences
+
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import com.ricklou.mpv.watch.R
+import com.ricklou.mpv.watch.preferences.GesturePreferences
+import com.ricklou.mpv.watch.preferences.preference.collectAsState
+import com.ricklou.mpv.watch.presentation.Screen
+import com.ricklou.mpv.watch.ui.player.controls.components.sheets.toFixed
+import com.ricklou.mpv.watch.ui.player.CustomKeyCodes
+import com.ricklou.mpv.watch.ui.player.SingleActionGesture
+import com.ricklou.mpv.watch.ui.utils.LocalBackStack
+import kotlinx.collections.immutable.toImmutableList
+import kotlinx.serialization.Serializable
+import me.zhanghai.compose.preference.FooterPreference
+import me.zhanghai.compose.preference.ListPreference
+import me.zhanghai.compose.preference.SliderPreference
+import me.zhanghai.compose.preference.ProvidePreferenceLocals
+import me.zhanghai.compose.preference.SwitchPreference
+import org.koin.compose.koinInject
+
+@Serializable
+object GesturePreferencesScreen : Screen {
+  @OptIn(ExperimentalMaterial3Api::class)
+  @Composable
+  override fun Content() {
+    val preferences = koinInject<GesturePreferences>()
+    val playerPreferences = koinInject<com.ricklou.mpv.watch.preferences.PlayerPreferences>()
+    val context = LocalContext.current
+    val backstack = LocalBackStack.current
+    val useSingleTapForCenter by preferences.useSingleTapForCenter.collectAsState()
+
+    var showCustomSeekDialog by remember { mutableStateOf(false) }
+    var customSeekValue by remember { mutableStateOf("") }
+
+    Scaffold(
+      topBar = {
+        TopAppBar(
+          title = { 
+            Text(
+              text = stringResource(R.string.pref_gesture),
+              style = MaterialTheme.typography.headlineSmall,
+              fontWeight = FontWeight.ExtraBold,
+              color = MaterialTheme.colorScheme.primary,
+            ) 
+          },
+          navigationIcon = {
+            IconButton(onClick = backstack::removeLastOrNull) {
+              Icon(
+                Icons.AutoMirrored.Default.ArrowBack, 
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.secondary,
+              )
+            }
+          },
+        )
+      },
+    ) { padding ->
+      ProvidePreferenceLocals {
+        LazyColumn(
+          modifier =
+            Modifier
+              .fillMaxSize()
+              .padding(padding),
+        ) {
+                    // Gestures Section
+          item {
+            PreferenceSectionHeader(title = stringResource(R.string.pref_player_gestures))
+          }
+          
+          item {
+            PreferenceCard {
+              val brightnessGesture by playerPreferences.brightnessGesture.collectAsState()
+              SwitchPreference(
+                value = brightnessGesture,
+                onValueChange = playerPreferences.brightnessGesture::set,
+                title = { Text(stringResource(R.string.pref_player_gestures_brightness)) },
+              )
+              
+              PreferenceDivider()
+              
+              val volumeGesture by playerPreferences.volumeGesture.collectAsState()
+              SwitchPreference(
+                value = volumeGesture,
+                onValueChange = playerPreferences.volumeGesture::set,
+                title = { Text(stringResource(R.string.pref_player_gestures_volume)) },
+              )
+              
+              PreferenceDivider()
+              
+              val pinchToZoomGesture by playerPreferences.pinchToZoomGesture.collectAsState()
+              SwitchPreference(
+                value = pinchToZoomGesture,
+                onValueChange = playerPreferences.pinchToZoomGesture::set,
+                title = { Text(stringResource(R.string.pref_player_gestures_pinch_to_zoom)) },
+              )
+              
+              PreferenceDivider()
+              
+              val horizontalSwipeToSeek by playerPreferences.horizontalSwipeToSeek.collectAsState()
+              SwitchPreference(
+                value = horizontalSwipeToSeek,
+                onValueChange = playerPreferences.horizontalSwipeToSeek::set,
+                title = { Text(stringResource(R.string.pref_player_gestures_horizontal_swipe_to_seek)) },
+              )
+              
+              PreferenceDivider()
+              
+              val horizontalSwipeSensitivity by playerPreferences.horizontalSwipeSensitivity.collectAsState()
+              SliderPreference(
+                value = horizontalSwipeSensitivity,
+                onValueChange = { playerPreferences.horizontalSwipeSensitivity.set(it.toFixed(3)) },
+                title = { Text(stringResource(R.string.pref_player_gestures_horizontal_swipe_sensitivity)) },
+                valueRange = 0.020f..0.1f,
+                summary = {
+                  val sensitivityPercent = (horizontalSwipeSensitivity * 1000).toInt()
+                  val levelLabel =
+                    if (sensitivityPercent < 30) {
+                      stringResource(R.string.gesture_sensitivity_low)
+                    } else if (sensitivityPercent < 55) {
+                      stringResource(R.string.gesture_sensitivity_medium)
+                    } else {
+                      stringResource(R.string.gesture_sensitivity_high)
+                    }
+                  Text(
+                    stringResource(R.string.gesture_sensitivity_current, sensitivityPercent.toString(), levelLabel),
+                    color = MaterialTheme.colorScheme.outline,
+                  )
+                },
+                onSliderValueChange = { playerPreferences.horizontalSwipeSensitivity.set(it.toFixed(3)) },
+                sliderValue = horizontalSwipeSensitivity,
+              )
+              
+              PreferenceDivider()
+              
+              val holdForMultipleSpeed by playerPreferences.holdForMultipleSpeed.collectAsState()
+              SliderPreference(
+                value = holdForMultipleSpeed,
+                onValueChange = { playerPreferences.holdForMultipleSpeed.set(it.toFixed(2)) },
+                title = { Text(stringResource(R.string.pref_player_gestures_hold_for_multiple_speed)) },
+                valueRange = 0f..6f,
+                summary = {
+                  Text(
+                    if (holdForMultipleSpeed == 0F) {
+                      stringResource(R.string.generic_disabled)
+                    } else {
+                      "%.2fx".format(holdForMultipleSpeed)
+                    },
+                    color = MaterialTheme.colorScheme.outline,
+                  )
+                },
+                onSliderValueChange = { playerPreferences.holdForMultipleSpeed.set(it.toFixed(2)) },
+                sliderValue = holdForMultipleSpeed,
+              )
+              
+              PreferenceDivider()
+              
+              val showDynamicSpeedOverlay by playerPreferences.showDynamicSpeedOverlay.collectAsState()
+              SwitchPreference(
+                value = showDynamicSpeedOverlay,
+                onValueChange = playerPreferences.showDynamicSpeedOverlay::set,
+                title = { Text(stringResource(R.string.dynamic_speed_overlay)) },
+                summary = { 
+                  Text(
+                    stringResource(R.string.pref_dynamic_speed_overlay_summary),
+                    color = MaterialTheme.colorScheme.outline,
+                  ) 
+                }
+              )
+            }
+          }
+
+item {
+            PreferenceSectionHeader(title = stringResource(R.string.pref_gesture_double_tap_title))
+          }
+          
+          item {
+            PreferenceCard {
+          val doubleTapSeekDuration by preferences.doubleTapToSeekDuration.collectAsState()
+          val predefinedValues = listOf(3, 5, 10, 15, 20, 25, 30)
+          val isCustomValue = !predefinedValues.contains(doubleTapSeekDuration)
+
+          ListPreference(
+            value = if (isCustomValue) -1 else doubleTapSeekDuration,
+            onValueChange = { newValue ->
+              if (newValue == -1) {
+                customSeekValue = doubleTapSeekDuration.toString()
+                showCustomSeekDialog = true
+              } else {
+                preferences.doubleTapToSeekDuration.set(newValue)
+              }
+            },
+            values = predefinedValues + listOf(-1),
+            valueToText = { value ->
+              if (value == -1) {
+                AnnotatedString(stringResource(R.string.pref_custom_label))
+              } else {
+                AnnotatedString("${value}s")
+              }
+            },
+            title = { Text(text = stringResource(id = R.string.pref_player_double_tap_seek_duration)) },
+            summary = {
+              Text(
+                text = if (isCustomValue) {
+                  "${stringResource(R.string.pref_custom_label)} (${doubleTapSeekDuration}s)"
+                } else {
+                  "${doubleTapSeekDuration}s"
+                },
+                color = MaterialTheme.colorScheme.outline,
+              )
+            },
+          )
+          
+          PreferenceDivider()
+
+          if (showCustomSeekDialog) {
+            AlertDialog(
+              onDismissRequest = { showCustomSeekDialog = false },
+              title = { Text(text = stringResource(id = R.string.pref_player_double_tap_seek_duration)) },
+              text = {
+                Column {
+                  Text(
+                    text = stringResource(R.string.enter_custom_seek_duration),
+                    modifier = Modifier.padding(bottom = 8.dp),
+                  )
+                  OutlinedTextField(
+                    value = customSeekValue,
+                    onValueChange = { customSeekValue = it },
+                    label = { Text(stringResource(R.string.seconds)) },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                  )
+                }
+              },
+              confirmButton = {
+                TextButton(
+                  onClick = {
+                    val value = customSeekValue.toIntOrNull()
+                    if (value != null && value in 1..120) {
+                      preferences.doubleTapToSeekDuration.set(value)
+                      showCustomSeekDialog = false
+                    }
+                  },
+                ) {
+                  Text(stringResource(R.string.generic_ok))
+                }
+              },
+              dismissButton = {
+                TextButton(onClick = { showCustomSeekDialog = false }) {
+                  Text(stringResource(R.string.generic_cancel))
+                }
+              },
+            )
+          }
+
+          val doubleTapSeekAreaWidth by preferences.doubleTapSeekAreaWidth.collectAsState()
+          val seekAreaValues = listOf(20, 25, 30, 35, 40, 45)
+
+          ListPreference(
+            value = doubleTapSeekAreaWidth,
+            onValueChange = { preferences.doubleTapSeekAreaWidth.set(it) },
+            values = seekAreaValues,
+            valueToText = { AnnotatedString("${it}%") },
+            title = { Text(text = stringResource(R.string.pref_double_tap_seek_area_width_title)) },
+            summary = {
+              Text(
+                text = stringResource(R.string.pref_double_tap_seek_area_width_summary, doubleTapSeekAreaWidth),
+                color = MaterialTheme.colorScheme.outline,
+              )
+            },
+          )
+          
+          PreferenceDivider()
+
+          val leftDoubleTap by preferences.leftSingleActionGesture.collectAsState()
+          ListPreference(
+            value = leftDoubleTap,
+            onValueChange = { preferences.leftSingleActionGesture.set(it) },
+            values = SingleActionGesture.entries,
+            valueToText = { AnnotatedString(context.getString(it.titleRes)) },
+            title = { Text(text = stringResource(R.string.pref_gesture_double_tap_left_title)) },
+            summary = { Text(
+              text = stringResource(leftDoubleTap.titleRes),
+              color = MaterialTheme.colorScheme.outline,
+            ) },
+          )
+          
+          PreferenceDivider()
+
+          val centerDoubleTap by preferences.centerSingleActionGesture.collectAsState()
+          ListPreference(
+            value = centerDoubleTap,
+            onValueChange = { preferences.centerSingleActionGesture.set(it) },
+            values =
+              listOf(
+                SingleActionGesture.None,
+                SingleActionGesture.PlayPause,
+                SingleActionGesture.Custom,
+              ),
+            valueToText = { AnnotatedString(context.getString(it.titleRes)) },
+            title = {
+              Text(
+                text =
+                  stringResource(
+                    if (useSingleTapForCenter) R.string.pref_gesture_single_tap_center_title else R.string.pref_gesture_double_tap_center_title,
+                  ),
+              )
+            },
+            summary = { Text(
+              text = stringResource(centerDoubleTap.titleRes),
+              color = MaterialTheme.colorScheme.outline,
+            ) },
+          )
+          
+          PreferenceDivider()
+
+          val rightDoubleTap by preferences.rightSingleActionGesture.collectAsState()
+          ListPreference(
+            value = rightDoubleTap,
+            onValueChange = { preferences.rightSingleActionGesture.set(it) },
+            values = SingleActionGesture.entries,
+            valueToText = { AnnotatedString(context.getString(it.titleRes)) },
+            title = { Text(text = stringResource(R.string.pref_gesture_double_tap_right_title)) },
+            summary = { Text(
+              text = stringResource(rightDoubleTap.titleRes),
+              color = MaterialTheme.colorScheme.outline,
+            ) },
+          )
+          
+          PreferenceDivider()
+
+          val useSingleTapForCenter by preferences.useSingleTapForCenter.collectAsState()
+          SwitchPreference(
+            value = useSingleTapForCenter,
+            onValueChange = { preferences.useSingleTapForCenter.set(it) },
+            title = {
+              Text(
+                text = stringResource(id = R.string.pref_gesture_use_single_tap_for_center_title),
+              )
+            },
+            summary = {
+              Text(
+                text = stringResource(id = R.string.pref_gesture_use_single_tap_for_center_summary),
+                color = MaterialTheme.colorScheme.outline,
+              )
+            },
+          )
+
+          val doubleTapKeyCodes =
+            listOf(
+              CustomKeyCodes.DoubleTapLeft,
+              CustomKeyCodes.DoubleTapCenter,
+              CustomKeyCodes.DoubleTapRight,
+            ).map { it.keyCode }.toImmutableList()
+          FooterPreference(
+            summary = {
+              var annotatedString =
+                buildAnnotatedString {
+                  append(stringResource(R.string.pref_gesture_double_tap_custom_info))
+                }
+
+              doubleTapKeyCodes.forEach { keyCode ->
+                annotatedString =
+                  buildAnnotatedString {
+                    val startIndex = annotatedString.indexOf(keyCode)
+                    val endIndex = startIndex + keyCode.length
+                    append(annotatedString)
+                    addStyle(
+                      style = SpanStyle(fontWeight = FontWeight.Bold),
+                      start = startIndex,
+                      end = endIndex,
+                    )
+                  }
+              }
+
+              Text(
+                text = annotatedString,
+                color = MaterialTheme.colorScheme.outline,
+              )
+            },
+          )
+            }
+          }
+          
+                    // Controls Section
+          item {
+            PreferenceSectionHeader(title = stringResource(R.string.pref_player_controls))
+          }
+
+          item {
+            PreferenceCard {
+              val allowGesturesInPanels by playerPreferences.allowGesturesInPanels.collectAsState()
+              SwitchPreference(
+                value = allowGesturesInPanels,
+                onValueChange = playerPreferences.allowGesturesInPanels::set,
+                title = {
+                  Text(
+                    text = stringResource(id = R.string.pref_player_controls_allow_gestures_in_panels),
+                  )
+                },
+              )
+              
+              PreferenceDivider()
+              
+              val swapVolumeAndBrightness by playerPreferences.swapVolumeAndBrightness.collectAsState()
+              SwitchPreference(
+                value = swapVolumeAndBrightness,
+                onValueChange = playerPreferences.swapVolumeAndBrightness::set,
+                title = { Text(stringResource(R.string.swap_the_volume_and_brightness_slider)) },
+              )
+              
+              PreferenceDivider()
+              
+              val showLoadingCircle by playerPreferences.showLoadingCircle.collectAsState()
+              SwitchPreference(
+                value = showLoadingCircle,
+                onValueChange = playerPreferences.showLoadingCircle::set,
+                title = { Text(stringResource(R.string.pref_player_controls_show_loading_circle)) },
+              )
+            }
+          }
+
+
+item {
+            PreferenceSectionHeader(title = stringResource(R.string.pref_gesture_media_title))
+          }
+          
+          item {
+            PreferenceCard {
+          val mediaPreviousGesture by preferences.mediaPreviousGesture.collectAsState()
+          ListPreference(
+            value = mediaPreviousGesture,
+            onValueChange = { preferences.mediaPreviousGesture.set(it) },
+            values = SingleActionGesture.entries,
+            valueToText = { AnnotatedString(context.getString(it.titleRes)) },
+            title = { Text(text = stringResource(R.string.pref_gesture_media_previous)) },
+            summary = { Text(
+              text = stringResource(mediaPreviousGesture.titleRes),
+              color = MaterialTheme.colorScheme.outline,
+            ) },
+          )
+          
+          PreferenceDivider()
+          val mediaPlayGesture by preferences.mediaPlayGesture.collectAsState()
+          ListPreference(
+            value = mediaPlayGesture,
+            onValueChange = { preferences.mediaPlayGesture.set(it) },
+            values =
+              listOf(
+                SingleActionGesture.None,
+                SingleActionGesture.PlayPause,
+                SingleActionGesture.Custom,
+              ),
+            valueToText = { AnnotatedString(context.getString(it.titleRes)) },
+            title = { Text(text = stringResource(R.string.pref_gesture_media_play)) },
+            summary = { Text(
+              text = stringResource(mediaPlayGesture.titleRes),
+              color = MaterialTheme.colorScheme.outline,
+            ) },
+          )
+          
+          PreferenceDivider()
+          val mediaNextGesture by preferences.mediaNextGesture.collectAsState()
+          ListPreference(
+            value = mediaNextGesture,
+            onValueChange = { preferences.mediaNextGesture.set(it) },
+            values = SingleActionGesture.entries,
+            valueToText = { AnnotatedString(context.getString(it.titleRes)) },
+            title = { Text(text = stringResource(R.string.pref_gesture_media_next)) },
+            summary = { Text(
+              text = stringResource(mediaNextGesture.titleRes),
+              color = MaterialTheme.colorScheme.outline,
+            ) },
+          )
+
+          val mediaKeyCodes =
+            listOf(
+              CustomKeyCodes.MediaPrevious,
+              CustomKeyCodes.MediaPlay,
+              CustomKeyCodes.MediaNext,
+            ).map { it.keyCode }.toImmutableList()
+          FooterPreference(
+            summary = {
+              var annotatedString =
+                buildAnnotatedString {
+                  append(stringResource(R.string.pref_gesture_media_custom_info))
+                }
+
+              mediaKeyCodes.forEach { keyCode ->
+                annotatedString =
+                  buildAnnotatedString {
+                    val startIndex = annotatedString.indexOf(keyCode)
+                    val endIndex = startIndex + keyCode.length
+                    append(annotatedString)
+                    addStyle(
+                      style = SpanStyle(fontWeight = FontWeight.Bold),
+                      start = startIndex,
+                      end = endIndex,
+                    )
+                  }
+              }
+
+              Text(
+                text = annotatedString,
+                color = MaterialTheme.colorScheme.outline,
+              )
+            },
+          )
+            }
+          }
+
+          // View Section removed - "Tap thumbnail to select" moved to Appearance Preferences
+        }
+      }
+    }
+  }
+}

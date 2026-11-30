@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Notification colors (dark theme). -->
+<resources>
+    <color name="lp_title">#FFFFFFFF</color>
+    <color name="lp_subtitle">#B3FFFFFF</color>
+    <color name="lp_accent">#FF8AB4F8</color>
+    <color name="lp_stop">#FFFF6B6B</color>
+</resources>
